@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+.docker.xauth*
+compose.override.yaml
+ros2_ws
+README.md
+runtime
+scripts/legacy
+scripts/README-original.md
+scripts/requirements-jetty-original.txt
+**/__pycache__
+**/*.pyc

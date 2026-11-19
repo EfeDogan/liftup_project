@@ -1,0 +1,7 @@
+-r requirements-build.txt
+# 1.8.75 pulls the optional 3D-map stack, NumPy 2 and pip OpenCV by default.
+# 1.8.74 keeps the standard map/console with Noble's native scientific stack.
+MAVProxy==1.8.74
+numpy==1.26.4
+defusedxml==0.7.1
+pynmeagps==1.1.9
