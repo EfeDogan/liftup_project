@@ -53,6 +53,32 @@ docker compose up -d
 
 Hazırlık betiği mevcut yerel ayarlarınızı korur ve ekran erişimini yeniler. Wayland oturumunda da aynı komutlar kullanılır.
 
+### NVIDIA GPU ile Gazebo
+
+Ubuntu'da NVIDIA ekran kartınız varsa Gazebo'nun 3B sahnesini ve simülasyon kamerasını GPU ile çalıştırabilirsiniz. Bu adımları her ekip üyesi kendi bilgisayarında bir kez uygular.
+
+1. Ubuntu terminalinde `nvidia-smi` çalıştırın. Ekran kartınız listelendikten sonra [NVIDIA Container Toolkit'in Ubuntu kurulum adımlarıyla](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html#with-apt-ubuntu-debian) paketi yükleyin. Sistem genelinde kurulu Docker Engine için NVIDIA çalışma zamanını ekleyip Docker'ı yeniden başlatın. Docker'ı yeniden başlatmadan önce açık simülasyonları kapatın.
+
+   ```bash
+   sudo nvidia-ctk runtime configure --runtime=docker
+   sudo systemctl restart docker
+   ```
+
+2. `drone_project` klasöründe `bash docker/prepare-host.sh` komutunu çalıştırın. Oluşan yerel `.env` dosyasına şu satırı ekleyin. Bundan sonra `docker compose up` her iki Compose dosyasını da yükler.
+
+   ```dotenv
+   COMPOSE_FILE=compose.yaml:compose.nvidia.yaml
+   ```
+
+3. İlk kurulumda yukarıdaki `docker compose build` adımını tamamlayın. Önceden oluşturulmuş bir konteyner varsa açık simülasyonu kapatın. Ardından konteyneri başlatın ve OpenGL çizicisini kontrol edin.
+
+   ```bash
+   docker compose up -d
+   docker compose exec drone glxinfo -B | grep 'OpenGL renderer string'
+   ```
+
+   Çıktıda NVIDIA kartınızın modelini görmelisiniz. `llvmpipe` görünüyorsa Gazebo CPU ile çizim yapıyordur. `docker compose config` çıktısında `runtime: nvidia` ve `LIBGL_ALWAYS_SOFTWARE: "0"` değerlerini kontrol edin, ardından `docker compose up -d` komutunu tekrar çalıştırın.
+
 ## 3. Projeyi çalıştır
 
 **Her terminalde önce aynı `drone_project` klasörüne girin.** Aşağıdaki dört program ayrı terminallerde açık kalır. Aynı bilgisayarda eski yerel Gazebo/SITL oturumunu eşzamanlı çalıştırmayın; portlar çakışır.
