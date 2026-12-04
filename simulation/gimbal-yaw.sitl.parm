@@ -1,0 +1,16 @@
+# MAVLink mount for the Gazebo Iris simulation.
+# Gazebo control channels 9 and 10 use servo outputs 10 and 11.
+MNT1_TYPE           1
+MNT1_DEFLT_MODE     1
+MNT1_PITCH_MIN   -135
+MNT1_PITCH_MAX     45
+MNT1_YAW_MIN      -160
+MNT1_YAW_MAX       160
+SERVO10_FUNCTION    7
+SERVO10_MIN      1100
+SERVO10_MAX      1900
+SERVO10_TRIM     1500
+SERVO11_FUNCTION    6
+SERVO11_MIN      1100
+SERVO11_MAX      1900
+SERVO11_TRIM     1500

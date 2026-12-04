@@ -1,5 +1,7 @@
 # Gazebo ile kırmızı kutu takibi
 
+> Bu sayfa eski Jetty kurulumunun arşividir. Güncel Docker, LiDAR ve YOLO adımları [ana README'de](../README.md).
+
 ## Dosyalar
 
 | Dosya | İçerik |

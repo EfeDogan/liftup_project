@@ -4,7 +4,7 @@
 
 ## Yeni model ekleme
 
-Model dosyalarını bilgisayarınızda şu düzende oluşturun. `simulation/` klasörü zaten Docker'a bağlıdır:
+Model dosyalarını bilgisayarınızda şu düzende oluşturun. `simulation/` klasörü Docker'a bağlıdır.
 
 ```text
 simulation/
@@ -18,7 +18,7 @@ simulation/
         └── materials/
 ```
 
-Boş `meshes` / `materials` klasörleri şart değildir; modelin kullandığı dosyaları ekleyin. Dünya dosyasına modelinizi dahil edin:
+`meshes` ve `materials` altına modelin kullandığı dosyaları koyun. Modelinizi dünya dosyasına aşağıdaki gibi dahil edin.
 
 ```xml
 <include>
@@ -27,33 +27,36 @@ Boş `meshes` / `materials` klasörleri şart değildir; modelin kullandığı d
 </include>
 ```
 
-Özel model klasörünü Gazebo'nun arama yoluna ekleyerek dünyayı açın:
+Projedeki özel model ve LiDAR dizinlerini Gazebo'nun arama yoluna ekleyerek dünyayı açın.
 
 ```bash
-docker compose exec drone bash -c 'export GZ_SIM_RESOURCE_PATH="/workspace/project/simulation/models:$GZ_SIM_RESOURCE_PATH"; gz sim -r /workspace/project/simulation/worlds/yeni_dunya.sdf'
+docker compose exec drone bash -c '
+export GZ_SIM_RESOURCE_PATH="/workspace/project/simulation/models:/workspace/project/scripts/lidar/models:$GZ_SIM_RESOURCE_PATH"
+gz sim -r /workspace/project/simulation/worlds/yeni_dunya.sdf
+'
 ```
 
-Bu komut imajdaki hazır Iris/runway model yollarını da korur. Yalnızca dosya eklemek için build gerekmez. Model C++ eklentisi veya yeni sistem paketi istiyorsa ayrıca imajın derleme/bağımlılık ayarları gerekir; dosyaları kopyalamak tek başına yeterli değildir.
+Bu komut imajdaki hazır Iris ve runway model yollarını da korur. SDF veya mesh ekledikten sonra dünyayı yeniden açmak yeterlidir. Model C++ eklentisi veya yeni sistem paketi istiyorsa imajın derleme ve bağımlılık ayarlarını da güncelleyin.
 
-Yeni dünya mevcut takip scriptlerini kullanacaksa `tracking_world`, `iris_with_gimbal` ve `target` adları korunmalı veya script yolları uyarlanmalıdır. İkinci bir drone eklemek ayrıca JSON/MAVLink portlarının ayrılmasını gerektirir; mevcut başlatıcılar tek Iris içindir.
+Kamera ve takip scriptleri `tracking_world`, `iris_with_gimbal`, `yolo_car_red` ve `yolo_car_blue` adlarını kullanır. Bu adları değiştirirseniz ilgili sensör konusu ve scriptleri de güncelleyin. LiDAR modelinin montaj konumu değişirse `scripts/lidar/lidar.launch.py` içindeki statik dönüşümü de güncelleyin. Mevcut başlatıcılar tek Iris içindir. İkinci drone için ayrı JSON/MAVLink portları gerekir.
 
 ## ROS paketi ekleme
 
-Doğrudan Python scriptleri `scripts/` altındadır; bunlar için colcon gerekmez. Bir ROS 2 paketi geliştiriyorsanız kaynaklarını `ros2_ws/src/` içine koyun.
+`scripts/` altındaki Python dosyaları doğrudan çalıştırılır. Bir ROS 2 paketi geliştiriyorsanız kaynaklarını `ros2_ws/src/` içine koyun.
 
-Mevcut olmayan `yeni_ros_paketi` adıyla örnek Python paketi oluşturma:
+Örneğin `yeni_ros_paketi` adıyla bir Python paketi oluşturun.
 
 ```bash
 docker compose exec drone bash -c 'cd /workspace/ros2_ws/src && ros2 pkg create --build-type ament_python --license Apache-2.0 --dependencies rclpy -- yeni_ros_paketi'
 ```
 
-Paketinizin kodunu bilgisayarınızdaki `ros2_ws/src/yeni_ros_paketi/` altında düzenleyin. Bağımlılıklarını `package.xml` içine yazın. Kontrol etmek için:
+Paketinizin kodunu bilgisayarınızdaki `ros2_ws/src/yeni_ros_paketi/` altında düzenleyin. Bağımlılıklarını `package.xml` içine yazın ve `rosdep` ile kontrol edin.
 
 ```bash
 docker compose exec drone bash -c 'rosdep update --rosdistro jazzy && rosdep check --from-paths src --ignore-src --rosdistro jazzy'
 ```
 
-Eksik bağımlılık varsa gereken sistem paketlerini Dockerfile'a ekleyip build/recreate uygulayın. Ardından ROS workspace'i derleyin:
+Eksik bağımlılık varsa gereken sistem paketlerini Dockerfile'a ekleyip imajı yeniden oluşturun. Ardından ROS workspace'i derleyin.
 
 ```bash
 docker compose exec drone bash -c 'colcon build --symlink-install'
@@ -61,19 +64,19 @@ docker compose exec drone bash -c 'colcon build --symlink-install'
 
 Yeni terminal komutları derlenen ortamı otomatik yükler. Mevcut açık konteyner kabuğunda `source /workspace/ros2_ws/install/setup.bash` gerekir.
 
-Paketin çalıştırılabilirlerini görmek için:
+Paketin çalıştırılabilirlerini listeleyin.
 
 ```bash
 docker compose exec drone bash -c 'ros2 pkg executables yeni_ros_paketi'
 ```
 
-`ros2 pkg create` tek başına çalışan bir uçuş düğümü oluşturmaz. Düğüm kodunu ve `setup.py` içindeki girişini ekledikten sonra çalıştırın; aşağıdaki `DUGUM_ADI` yerine kaydettiğiniz giriş adını yazın:
+Düğüm kodunu ve `setup.py` içindeki girişini ekledikten sonra aşağıdaki `DUGUM_ADI` yerine kaydettiğiniz giriş adını yazın.
 
 ```bash
 docker compose exec drone bash -c 'ros2 run yeni_ros_paketi DUGUM_ADI'
 ```
 
-Paketin testleri varsa:
+Paketin testleri varsa çalıştırın.
 
 ```bash
 docker compose exec drone bash -c 'colcon test && colcon test-result --verbose'
@@ -81,14 +84,17 @@ docker compose exec drone bash -c 'colcon test && colcon test-result --verbose'
 
 ## Bağımlılık dosyaları
 
-- `scripts/requirements.txt`: ortak Python scriptlerinin ek kütüphaneleri.
-- `docker/requirements-build.txt`: ArduPilot derlemesinde gereken Python araçları.
-- `docker/requirements-sitl.txt`: MAVProxy gibi SITL çalışma araçları.
-- `Dockerfile`: sistem paketleri, ArduPilot ve Gazebo eklentisi derlemesi.
+| Dosya | Bağımlılıklar |
+| --- | --- |
+| `scripts/requirements.txt` | Temel imajdaki scriptlerin ek Python kütüphaneleri |
+| `scripts/tracking/setup-yolo.sh` | Ayrı `runtime/yolo-venv` ortamının CUDA, Ultralytics ve Python bağımlılıkları |
+| `docker/requirements-build.txt` | ArduPilot derlemesinde gereken Python araçları |
+| `docker/requirements-sitl.txt` | MAVProxy ve diğer SITL araçları |
+| `Dockerfile` | Sistem paketleri, ArduPilot ve Gazebo eklentisi derlemesi |
 
-NumPy, OpenCV ve protobuf mevcut ortamda sistem/ROS paketlerinden gelir. Yeni bir kütüphanenin bunları yükseltmesi gerekirse Gazebo Python bağlayıcılarıyla uyumunu kontrol edin. Eski Jetty gereksinim dosyasını bu ortama kurmayın.
+Temel ortam NumPy, OpenCV ve protobuf için sistem ve ROS paketlerini kullanır. Bunları değiştirirken Gazebo Python bağlayıcılarıyla uyumu kontrol edin. Yalnızca YOLO bağımlılıkları değiştiğinde `setup-yolo.sh` betiğini tekrar çalıştırın.
 
-Bağımlılık güncellemesinden sonra çalışan simülasyon süreçlerini kapatın, ardından:
+Temel bağımlılıklar değiştiğinde çalışan simülasyon süreçlerini kapatın ve konteyneri güncelleyin.
 
 ```bash
 docker compose build

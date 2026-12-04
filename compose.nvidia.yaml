@@ -3,5 +3,5 @@ services:
     runtime: nvidia
     environment:
       NVIDIA_VISIBLE_DEVICES: all
-      NVIDIA_DRIVER_CAPABILITIES: graphics,display,utility
+      NVIDIA_DRIVER_CAPABILITIES: compute,graphics,display,utility
       LIBGL_ALWAYS_SOFTWARE: "0"

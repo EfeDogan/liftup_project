@@ -1,0 +1,68 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <model name="iris_with_lidar" canonical_link="iris_with_standoffs::base_link">
+    <include merge="true">
+      <uri>model://iris_with_gimbal</uri>
+    </include>
+
+    <link name="lidar_link">
+      <pose relative_to="iris_with_standoffs::base_link">0 0 0.16 0 0 0</pose>
+      <inertial>
+        <mass>0.045</mass>
+        <inertia>
+          <ixx>0.000023</ixx>
+          <iyy>0.000023</iyy>
+          <izz>0.000046</izz>
+        </inertia>
+      </inertial>
+
+      <visual name="lidar_housing">
+        <pose>0 0 -0.035 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.045</radius>
+            <length>0.04</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.15 0.19 0.23 1</ambient>
+          <diffuse>0.22 0.29 0.36 1</diffuse>
+        </material>
+      </visual>
+
+      <sensor name="lidar" type="gpu_lidar">
+        <topic>/lidar/scan</topic>
+        <gz_frame_id>lidar_link</gz_frame_id>
+        <always_on>true</always_on>
+        <update_rate>10</update_rate>
+        <visualize>false</visualize>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>360</samples>
+              <resolution>1</resolution>
+              <min_angle>-3.141592653589793</min_angle>
+              <max_angle>3.141592653589793</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>16</samples>
+              <resolution>1</resolution>
+              <min_angle>-0.4363323129985824</min_angle>
+              <max_angle>0.2617993877991494</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.20</min>
+            <max>35.0</max>
+            <resolution>0.01</resolution>
+          </range>
+        </lidar>
+      </sensor>
+    </link>
+
+    <joint name="lidar_mount" type="fixed">
+      <parent>iris_with_standoffs::base_link</parent>
+      <child>lidar_link</child>
+    </joint>
+  </model>
+</sdf>

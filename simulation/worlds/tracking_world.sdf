@@ -116,8 +116,21 @@
     </include>
 
     <include>
-      <uri>model://iris_with_gimbal</uri>
+      <uri>model://iris_with_lidar</uri>
+      <name>iris_with_gimbal</name>
       <pose degrees="true">0 0 0.195 0 0 90</pose>
+    </include>
+
+    <include>
+      <uri>model://yolo_hatchbacks/red</uri>
+      <name>yolo_car_red</name>
+      <pose>11.5 2.0 0 0 0 0</pose>
+    </include>
+
+    <include>
+      <uri>model://yolo_hatchbacks/blue</uri>
+      <name>yolo_car_blue</name>
+      <pose>11.5 -3.1 0 0 0 0</pose>
     </include>
 
 

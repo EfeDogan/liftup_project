@@ -10,6 +10,7 @@ args=(
     --use-dir=/workspace/runtime/sitl
     --add-param-file="$ap_root/Tools/autotest/default_params/copter.parm"
     --add-param-file="$ap_root/Tools/autotest/default_params/gazebo-iris.parm"
+    --add-param-file=/workspace/project/simulation/gimbal-yaw.sitl.parm
     --out=127.0.0.1:14551
 )
 if [ "$gui" -eq 1 ]; then

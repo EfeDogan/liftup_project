@@ -1,37 +1,24 @@
 # Drone simülasyonu
 
-ROS 2 Jazzy, Gazebo Harmonic ve ArduPilot SITL ile ortak geliştirme ortamı. Ubuntu 24.04 veya 26.04 kullanan ekip üyeleri aynı Docker projesini çalıştırır. Bilgisayarınıza ayrıca ROS, Gazebo veya ArduPilot kurmanız gerekmez.
+ROS 2 Jazzy, Gazebo Harmonic ve ArduPilot SITL ile ortak Docker ortamı. Takip dünyasında gimbal kameralı ve LiDAR'lı Iris, iki hatchback ve engeller bulunur. RViz'de LiDAR nokta bulutunu yerdeyken inceleyebilir, YOLO + ByteTrack ile simülasyon uçuşunda seçtiğiniz aracın görüntüsünü ortalayabilirsiniz.
 
-**Bu rehberdeki komutları kendi bilgisayarınızın terminalinde, `drone_project` klasöründe çalıştırın.** `docker compose exec` ile başlayan komutlar, ilgili programı Docker içinde açar. Eski `drone_env` / `drone_control` sanal ortamlarını etkinleştirmeyin.
+## 1. Depoyu klonlayın
 
-## 1. Repoyu bilgisayarına indir
-
-Bilgisayarında Git, Docker Engine ve Docker Compose bulunmalı:
+Ubuntu masaüstünde Git, Docker Engine, Docker Compose eklentisi ve ekran erişimi için `xauth` gerekir. Wayland oturumunda pencere erişimi XWayland üzerinden sağlanır. Docker Server, oturum kullanıcınızla erişilebilir olmalıdır. [Docker'ın Ubuntu kurulumu](https://docs.docker.com/engine/install/ubuntu/), [kullanıcı erişimi](https://docs.docker.com/engine/install/linux-postinstall/).
 
 ```bash
+sudo apt install git xauth xwayland
 docker version
 docker compose version
-```
-
-İki komut da çalışmalı; `docker version` hem Client hem Server göstermeli. Docker yoksa [Ubuntu için kurulum rehberini](https://docs.docker.com/engine/install/ubuntu/) izleyin. Docker erişim izni hatası alırsanız [kurulum sonrası kullanıcı erişimini](https://docs.docker.com/engine/install/linux-postinstall/) tamamlayın.
-
-Ekran paylaşımı ve Git için gereken yardımcı araçlar:
-
-```bash
-sudo apt update
-sudo apt install git xauth xwayland
-```
-
-Projeyi saklamak istediğiniz klasörde aşağıdakileri çalıştırın:
-
-```bash
 git clone https://github.com/EfeDogan/liftup_project.git drone_project
 cd drone_project
 ```
 
-## 2. Docker ortamını hazırla
+Aşağıdaki Bash komutlarını her terminalde **proje kökünden** çalıştırın. ROS, Gazebo, ArduPilot ve Python konteyner içinde gelir.
 
-İlk kurulumda:
+## 2. Docker ortamını hazırlayın
+
+Masaüstünüzdeki terminalden, normal kullanıcı olarak çalıştırın.
 
 ```bash
 bash docker/prepare-host.sh
@@ -40,214 +27,133 @@ docker compose up -d
 docker compose ps
 ```
 
-- Hazırlık betiğini **sudo olmadan**, masaüstü oturumunuzdaki terminalde çalıştırın.
-- İlk build ArduPilot'u da derler; internet, birkaç GB disk alanı ve zaman gerektirir.
-- `ps` çıktısında `drone` servisi `Up` görünüyorsa ortam hazırdır. Simülasyon henüz başlamaz.
+İlk build ArduPilot'u da derler ve ağ erişimi, birkaç GB disk alanı ve zaman gerektirir. `drone` servisi `Up` olduğunda simülasyon başlatılabilir. Günlük kullanımda `bash docker/prepare-host.sh` ve `docker compose up -d` yeterlidir.
 
-Sonraki günlerde yeniden build gerekmez:
+### NVIDIA ve YOLO kurulumu
+
+LiDAR ve RViz için önce temel Compose ortamını kullanabilirsiniz. Takipçi CUDA kullandığı için YOLO akışı NVIDIA ekran kartı, CUDA 12.8 tekerlekleriyle uyumlu sürücü ve NVIDIA Container Toolkit gerektirir. Ana makinede `nvidia-smi` ile kartı kontrol edin ve Toolkit'i kurun. [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html#with-apt-ubuntu-debian), [PyTorch CUDA sürümleri](https://pytorch.org/get-started/previous-versions/).
+
+Sistem genelinde kurulan Docker Engine için çalışma zamanını aşağıdaki komutlarla yapılandırın. Docker'ı yeniden başlatmadan önce açık simülasyonları kapatın.
 
 ```bash
-bash docker/prepare-host.sh
-docker compose up -d
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker
 ```
 
-Hazırlık betiği mevcut yerel ayarlarınızı korur ve ekran erişimini yeniler. Wayland oturumunda da aynı komutlar kullanılır.
+Hazırlık betiğinin oluşturduğu yerel `.env` dosyasına şu satırı ekleyin veya mevcut `COMPOSE_FILE` satırını güncelleyin.
 
-### NVIDIA GPU ile Gazebo
+```dotenv
+COMPOSE_FILE=compose.yaml:compose.nvidia.yaml
+```
 
-Ubuntu'da NVIDIA ekran kartınız varsa Gazebo'nun 3B sahnesini ve simülasyon kamerasını GPU ile çalıştırabilirsiniz. Bu adımları her ekip üyesi kendi bilgisayarında bir kez uygular.
+Simülasyon süreçlerini kapattıktan sonra proje kökünde çalıştırın.
 
-1. Ubuntu terminalinde `nvidia-smi` çalıştırın. Ekran kartınız listelendikten sonra [NVIDIA Container Toolkit'in Ubuntu kurulum adımlarıyla](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html#with-apt-ubuntu-debian) paketi yükleyin. Sistem genelinde kurulu Docker Engine için NVIDIA çalışma zamanını ekleyip Docker'ı yeniden başlatın. Docker'ı yeniden başlatmadan önce açık simülasyonları kapatın.
+```bash
+docker compose up -d
+docker compose exec drone nvidia-smi
+docker compose exec drone bash /workspace/project/scripts/tracking/setup-yolo.sh
+```
 
-   ```bash
-   sudo nvidia-ctk runtime configure --runtime=docker
-   sudo systemctl restart docker
-   ```
+Kurulum, PyTorch CUDA 12.8 ve Ultralytics'i konteynerde `/workspace/runtime/yolo-venv` ortamına kurar. İlk kurulum birkaç GB indirir. Sanal ortam `runtime/` altında yaklaşık 7 GB yer tutar ve kurulum sırasında Docker diski de geçici alana ihtiyaç duyar. Betik GPU'nun adını yazdırır, `yolov8m.pt` ağırlığını `runtime/yolo-ilk-deneme/` altında indirip yükleyerek kontrol eder. Bir sonraki açılışta aşağıdaki takip komutu doğrudan bu Python'u seçer. [Önceden eğitilmiş Ultralytics YOLOv8 modeli](https://docs.ultralytics.com/models/yolov8/).
 
-2. `drone_project` klasöründe `bash docker/prepare-host.sh` komutunu çalıştırın. Oluşan yerel `.env` dosyasına şu satırı ekleyin. Bundan sonra `docker compose up` her iki Compose dosyasını da yükler.
+## 3. Gazebo dünyasını açın
 
-   ```dotenv
-   COMPOSE_FILE=compose.yaml:compose.nvidia.yaml
-   ```
-
-3. İlk kurulumda yukarıdaki `docker compose build` adımını tamamlayın. Önceden oluşturulmuş bir konteyner varsa açık simülasyonu kapatın. Ardından konteyneri başlatın ve OpenGL çizicisini kontrol edin.
-
-   ```bash
-   docker compose up -d
-   docker compose exec drone glxinfo -B | grep 'OpenGL renderer string'
-   ```
-
-   Çıktıda NVIDIA kartınızın modelini görmelisiniz. `llvmpipe` görünüyorsa Gazebo CPU ile çizim yapıyordur. `docker compose config` çıktısında `runtime: nvidia` ve `LIBGL_ALWAYS_SOFTWARE: "0"` değerlerini kontrol edin, ardından `docker compose up -d` komutunu tekrar çalıştırın.
-
-## 3. Projeyi çalıştır
-
-**Her terminalde önce aynı `drone_project` klasörüne girin.** Aşağıdaki dört program ayrı terminallerde açık kalır. Aynı bilgisayarda eski yerel Gazebo/SITL oturumunu eşzamanlı çalıştırmayın; portlar çakışır.
-
-### Terminal 1 — Gazebo dünyası
+**Terminal 1** açık kalsın. Aynı makinedeki başka bir SITL veya Gazebo oturumu bu projeyle aynı simülasyon portlarını kullanabilir.
 
 ```bash
 docker compose exec drone bash /workspace/project/simulation/start-gazebo.sh tracking
 ```
 
-Iris drone, gri engel ve kırmızı kutunun bulunduğu dünya açılır.
+`tracking_world` dünyasında LiDAR'lı Iris ile kırmızı ve mavi araçlar görünür. Aşağıdaki LiDAR ve YOLO akışları bu dünyayı paylaşır.
 
-### Terminal 2 — ArduPilot ve MAVProxy
+### LiDAR nokta bulutunu RViz'de görün
+
+Yeni bir terminalde çalıştırın. Bu adım için Gazebo yeterlidir.
+
+```bash
+docker compose exec drone bash -c 'ros2 launch /workspace/project/scripts/lidar/lidar.launch.py'
+```
+
+Launch dosyası Gazebo → ROS 2 köprüsünü, `base_link → lidar_link` dönüşümünü ve RViz'i açar. RViz, drone'a bağlı `base_link` koordinat sisteminde `/lidar/points` üzerindeki son taramayı gösterir. Konunun veri aldığını ayrı bir terminalde kontrol edebilirsiniz.
+
+```bash
+docker compose exec drone bash -c 'ros2 topic hz /lidar/points'
+```
+
+### YOLO + ByteTrack ile araç seçin
+
+Önce NVIDIA ve YOLO kurulumunu tamamlayın. Aşağıdaki uçuş adımları Gazebo SITL içindir.
+
+**Terminal 2 — SITL ve MAVProxy**
 
 ```bash
 docker compose exec drone bash /workspace/project/simulation/start-sitl.sh --gui
 ```
 
-SITL, harita ve konsol açılır. İlk başlangıçta GPS/EKF'nin hazır olmasını bekleyin. Bu komut drone'u kendiliğinden kaldırmaz.
+GPS ve EKF hazır olduğunda MAVProxy komut alanına `mode GUIDED`, ardından `arm throttle` girin. Arm onayından sonra `takeoff 3.5` verin ve simülasyondaki drone'un yaklaşık 3,5 m'ye çıkmasını bekleyin.
 
-### Terminal 3 — Kameradan kırmızı kutu takibi
-
-```bash
-docker compose exec drone bash -c 'python /workspace/project/scripts/track_target.py --yaw-deg -90'
-```
-
-Kamera görüntüsü açılır. Kırmızı kutunun üzerinde takip işareti ve `TRACKING` durumu görünmelidir. Bu script yalnızca görüntü takibi yapar.
-
-### Terminal 4 — Kırmızı kutuyu hareket ettir
+**Terminal 3 — Kamera köprüsü**
 
 ```bash
-docker compose exec drone bash -c 'python /workspace/project/scripts/move_target.py'
+docker compose exec drone bash -c '
+kamera=/world/tracking_world/model/iris_with_gimbal/model/gimbal/link/pitch_link/sensor/camera/image
+ros2 run ros_gz_bridge parameter_bridge \
+  "${kamera}@sensor_msgs/msg/Image[gz.msgs.Image" \
+  --ros-args -r "${kamera}:=/ros2_alistirma/kamera"
+'
 ```
 
-Kutu hareket eder; takip penceresinden sonucu izleyebilirsiniz. **İlk kontrol için uçuş gerekmez.**
-
-### İsteğe bağlı — Drone da hedefi takip etsin
-
-MAVProxy konsolunun komut alanında aşağıdakileri sırayla girin; bunlar Ubuntu terminal komutları değildir:
-
-```text
-mode GUIDED
-arm throttle
-```
-
-Arm onayı geldikten sonra:
-
-```text
-takeoff 3.5
-```
-
-Drone yaklaşık 3,5 metreye ulaştığında Terminal 3'teki görsel takipçiyi `Ctrl+C` ile durdurup uçuş takipçisini açın:
+**Terminal 4 — Takip penceresi**
 
 ```bash
-docker compose exec drone bash -c 'python /workspace/project/scripts/follow_target.py --hsv --fly --yaw-deg -90 --distance 5'
+docker compose exec drone bash -c '/workspace/runtime/yolo-venv/bin/python /workspace/project/scripts/tracking/yolo_tracking.py --dist 5'
 ```
 
-`TRACKING` göründüğünde Terminal 4'teki hareket scriptini durdurup mesafe test rotasını başlatın:
+- Kırmızı veya mavi aracın kutusuna tıklayarak o anki takip ID'sini seçin. Aracı değiştirmek için diğer kutuya tıklayın. Araç yeniden algılanınca yeni ID aldıysa kutuyu yeniden seçin.
+- `a` gimballe otomatik ortalamayı açar veya kapatır. `c` tek gimbal düzeltmesi yapar.
+- `--dist 5` seçilen araca yatay uzaklığı ve 5 m hedeften farkını gösterir. `g` tuşu, aracın o anki konumuna göre hesaplanan 5 m uzaktaki noktaya bir kez gitme komutu verir. Araba hareket ettiğinde gönderilen nokta sabit kalır.
+- `q` veya `Esc` pencereyi kapatır. Uçuşu bitirmek için MAVProxy'de `mode LAND` verip inişi ve disarm durumunu bekleyin.
+
+**İsteğe bağlı — Kırmızı aracı uzun rotada hareket ettirin**
+
+Ayrı bir terminalde aşağıdaki komutu açın. Dairesel rota için `--pattern circle` kullanabilirsiniz.
 
 ```bash
-docker compose exec drone bash -c 'python /workspace/project/scripts/move_target.py --pattern range --period 48'
+docker compose exec drone bash -c 'python /workspace/project/scripts/tracking/move_car.py --pattern route'
 ```
 
-Drone, hedef uzaklaşınca yaklaşır; hedef yaklaşınca geri çekilerek yaklaşık 5 metre mesafeyi korumaya çalışır. İniş için takipçiyi durdurup MAVProxy'de `mode LAND` verin; inişi ve disarm durumunu bekleyin. Takipçiyi kapatmak otomatik iniş yapmaz.
+ID değişimiyle ilgili açık işler [takip yapılacaklar listesinde](scripts/tracking/README_todo.md).
 
-## 4. Yeni script ekle ve çalıştır
+## 4. Yeni script veya dünya ekleyin
 
-Bilgisayarınızdaki editörde `scripts/yeni_script.py` dosyasını oluşturun. Örneğin:
+| Konum | İçerik |
+| --- | --- |
+| [`scripts/learn_ros2/`](scripts/learn_ros2/) | ROS 2 mesajlaşma, kamera, MAVLink ve tek kare YOLO denemeleri |
+| [`scripts/tracking/`](scripts/tracking/) | YOLO kurulumu, ByteTrack, gimbal, SITL konum denemesi ve araç rotaları |
+| [`scripts/lidar/`](scripts/lidar/) | LiDAR'lı Iris modeli, ROS köprüsü, launch ve RViz ayarları |
+| [`simulation/`](simulation/) | Dünya, araç modelleri, Gazebo/SITL başlatıcıları ve gimbal parametreleri |
+| [`ros2_ws/src/`](ros2_ws/src/) | Colcon ile derlenen ROS 2 paketleri |
+| `runtime/` | Bilgisayarınızdaki sanal ortam, model ağırlığı, görüntüler ve SITL kayıtları |
 
-```python
-print("Yeni script Docker içinde çalışıyor.")
-```
-
-Proje klasöründeki terminalden çalıştırın:
+Scriptleri bilgisayarınızdaki editörde oluşturun. Örneğin `scripts/yeni_script.py` dosyasını şöyle çalıştırın.
 
 ```bash
 docker compose exec drone bash -c 'python /workspace/project/scripts/yeni_script.py'
 ```
 
-`scripts/` klasörü Docker'a bağlıdır. Dosyayı bilgisayarınızda kaydedin, çalışan scripti durdurup tekrar açın. **Yeni `.py` dosyası veya kod değişikliği için Docker build gerekmez.** Konteynerdeki bu kaynak klasörü salt okunurdur; düzenlemeyi kendi editörünüzde yapın.
-
-Çıktı veya görüntü kaydedecekseniz script içinde `/workspace/runtime/` yolunu kullanın. Dosyalar bilgisayarınızdaki `runtime/` klasöründe görünür.
-
-## 5. Yeni Gazebo dünyası ekle ve çalıştır
-
-Dünya dosyalarını `simulation/worlds/` içine `.sdf` uzantısıyla koyun. Başlangıç için mevcut dünyayı henüz kullanılmayan bir adla kopyalayabilirsiniz:
+Dünyaları `simulation/worlds/` altına, özel modelleri `simulation/models/` altına koyun. Örneğin `tracking_world.sdf` dosyasının bir kopyasını `yeni_dunya.sdf` adıyla düzenledikten sonra aşağıdaki komutla açabilirsiniz. Önce çalışan Gazebo ve SITL süreçlerini kapatın.
 
 ```bash
-cp simulation/worlds/tracking_world.sdf simulation/worlds/yeni_dunya.sdf
+docker compose exec drone bash -c '
+export GZ_SIM_RESOURCE_PATH="/workspace/project/simulation/models:/workspace/project/scripts/lidar/models:$GZ_SIM_RESOURCE_PATH"
+gz sim -r /workspace/project/simulation/worlds/yeni_dunya.sdf
+'
 ```
 
-`yeni_dunya.sdf` dosyasını kendi editörünüzde düzenleyin. Önce çalışan Gazebo/SITL oturumunu kapatın; ardından yeni dünyayı Terminal 1'de şu komutla açın:
+Script, model veya SDF düzenlemelerinde ilgili programı tekrar açmak yeterlidir. `Dockerfile` ya da temel bağımlılıklar değiştiğinde `docker compose build` ve `docker compose up -d` çalıştırın. YOLO bağımlılıkları değiştiğinde `setup-yolo.sh` komutunu tekrar çalıştırın. [Scriptlerin ayrıntıları](scripts/README.md), [model ve ROS paketi ekleme](docs/gelistirme.md), [Gazebo/SITL sorun giderme](docs/ardupilot-simulation.md#sorun-giderme).
 
-```bash
-docker compose exec drone bash -c 'gz sim -r /workspace/project/simulation/worlds/yeni_dunya.sdf'
-```
+## 5. Kapatın veya güncelleyin
 
-Terminal 2'de aynı SITL başlatma komutunu kullanabilirsiniz; dünya bir Iris ve ArduPilot bağlantısını içermelidir. **Yeni dünya veya SDF değişikliği için Docker build gerekmez.** Dünyayı yeniden açmanız yeterlidir.
+SITL uçuşu açıksa MAVProxy'de `mode LAND` verin. İnişten sonra açtığınız süreçleri kendi terminallerinde `Ctrl+C` ile durdurun ve `docker compose down` çalıştırın. Kaynaklar ve yerel `runtime/` kayıtları diskte kalır.
 
-Mevcut kamera ve hedef scriptlerini kullanacaksanız SDF içindeki `tracking_world` dünya adını, `iris_with_gimbal` modelini ve `target` hedef adını koruyun. Adlar değişirse scriptlerdeki konu/servis yolları da güncellenmelidir.
-
-Kendi model/mesh dosyalarınızı eklemek için [model ekleme örneğine](docs/gelistirme.md#yeni-model-ekleme) bakın.
-
-## 6. Yeni bağımlılık ekle
-
-| Eklenen şey | Yapılacak işlem |
-| --- | --- |
-| Yeni Python kütüphanesi | Paket ve sürümünü `scripts/requirements.txt` içine ekleyin. |
-| Yeni Ubuntu / sistem paketi | `Dockerfile` içindeki uygun `apt-get install` listesine ekleyin. |
-| Yeni ROS paketi | Kaynakları `ros2_ws/src/` içine koyun; [ROS geliştirme adımlarını](docs/gelistirme.md#ros-paketi-ekleme) izleyin. |
-
-Python veya sistem bağımlılığı değiştiğinde, çalışan simülasyonu kapattıktan sonra:
-
-```bash
-docker compose build
-docker compose up -d --force-recreate
-```
-
-Sonra Terminal 1–4 komutlarıyla projeyi yeniden açın. Çalışan konteynere elle paket kurmak yerine bağımlılığı proje dosyasına yazın; böylece ekip arkadaşları da aynı ortamı kurabilir.
-
-## 7. Ekip değişikliklerini al ve paylaş
-
-Ekip deposundaki güncellemeleri almak için, kendi değişikliklerinizi önce commit edin veya saklayın. Ardından `main` dalında:
-
-```bash
-git switch main
-git pull --ff-only
-```
-
-Yalnızca script/dünya değiştiyse ilgili programı yeniden açın. Bağımlılık veya Dockerfile değiştiyse önceki bölümdeki build ve yeniden başlatma adımlarını uygulayın.
-
-Yeni çalışma için düzenlemeye başlamadan bir dal açın:
-
-```bash
-git switch -c feature/kisa-aciklama
-```
-
-Çalışmanızı deneyin, ardından **yalnızca değiştirdiğiniz dosyaları** ekleyip paylaşın. Örneğin yeni script için:
-
-```bash
-git add scripts/yeni_script.py
-git diff --cached
-git commit -m "Yeni scripti ekle"
-git push -u origin feature/kisa-aciklama
-```
-
-GitHub'da bu dal için pull request açın. Dünya eklediyseniz ilgili `.sdf` ve ona ait model dosyalarını da ekleyin. `.env`, ekran çerezi, sanal ortamlar, `runtime/` ve derleme çıktıları paylaşılmaz.
-
-Bu akış GitHub'dan klonlanmış ekip deposu içindir. `git rev-parse --show-toplevel` çıktısı **bu projenin kökü** olmalıdır.
-
-## 8. Kapat
-
-Uçuş varsa önce LAND, iniş ve disarm. Ardından başlattığınız programları kendi terminallerinde `Ctrl+C` ile durdurun ve proje kökünde:
-
-```bash
-docker compose down
-```
-
-Kaynak dosyaları ve `runtime/` kayıtları bilgisayarınızda kalır.
-
-## Dosyalar nerede?
-
-| Konum | İçerik |
-| --- | --- |
-| `scripts/` | Kamera, takip ve yeni Python scriptleri |
-| `simulation/worlds/` | Gazebo dünya dosyaları |
-| `simulation/models/` | Ekleyeceğiniz özel modeller; yükleme adımı geliştirme rehberinde |
-| `ros2_ws/src/` | ROS 2 paketleri |
-| `runtime/` | Yerel görüntüler, kayıtlar ve SITL durumu |
-| `scripts/legacy/` | Eski denemeler; ana çalıştırma akışına dahil değil |
-
-Sorun yaşarsanız: [Gazebo/SITL sorun giderme ve teknik ayrıntılar](docs/ardupilot-simulation.md#sorun-giderme). Model ve ROS geliştirme: [geliştirme rehberi](docs/gelistirme.md).
+Ekip değişikliklerini almak için kendi düzenlemelerinizi kaydettikten sonra `main` dalında `git pull --ff-only` kullanın. Yeni değişiklikler için çalışma dalı açıp ilgili kaynakları ve modelleri commit edin. `.env`, ekran erişim dosyası, `runtime/`, `.pt` ağırlıkları ve derleme çıktıları Git tarafından dışarıda tutulur.
